@@ -1,5 +1,4 @@
-from scipy.optimize import minimize
-
+from scipy.optimize import differential_evolution
 import lib
 import params
 import os
@@ -9,36 +8,37 @@ step_counter = 0
 
 def objective(y_vars):
     global step_counter
-
-    control_points = list(zip(
-        [-x for x in params.x_coords[::-1]] + params.x_coords,
-        [*[y for y in y_vars[::-1]], *y_vars]
-    ))
-
-    # ステップごとの出力ファイル名 (例: ./optimization_steps/step_000.xdmf)
     filename = os.path.join(params.output_dir, f"step_{step_counter:03d}.xdmf")
 
     try:
-        # 1. メッシュ生成
-        domain, cell_tags, facet_tags = lib.rho_fields_from_controls(
-            control_points=control_points,
-            lc_domain=2.0,
-            lc_wall=0.5,
+        # 1. 3D構造物とメッシュの生成
+        # (35~95, 35~65, 0~10 の底面なしシェル + 4つの開口部を含む形状をライブラリ側で構築)
+        domain, cell_tags, facet_tags = lib.build_3d_shell_with_openings(
+            box_range=((35.0, 95.0), (35.0, 65.0), (0.0, 10.0)),
+            openings=[
+                ((50.0, 52.0), 65.0, (0.0, 2.0)),  # Y=65の壁面の穴1
+                ((78.0, 80.0), 65.0, (0.0, 2.0)),  # Y=65の壁面の穴2
+                ((50.0, 52.0), 35.0, (0.0, 2.0)),  # Y=35の壁面の穴1
+                ((78.0, 80.0), 35.0, (0.0, 2.0)),  # Y=35の壁面の穴2
+            ],
+            y_vars=y_vars,  # 最適化する変数（必要に応じて形状の微調整に使用）
+            lc_domain=3.0,
+            lc_wall=0.5
         )
 
-        # 2. ヘルムホルツ解析 ＆ XDMFファイル出力
+        # 2. 3Dヘルムホルツ方程式の求解 ＆ ターゲット領域での音圧評価
         J = lib.solve_helmholtz_and_evaluate_perceptual_rms(
             domain=domain,
             facet_tags=facet_tags,
             cell_tags=cell_tags,
             freq=params.test_freqs[0],
-            source_pos=(0.0, 1.0),
+            source_pos=params.source_pos,
             amplitude_db=params.test_amplitude,
-            output_filename=filename,  # 連番出力
+            output_filename=filename,
             step=step_counter
         )
 
-        print(f"Step {step_counter:03d} | y: {np.round(y_vars, 2)} -> J(dBA): {J:.4f}")
+        print(f"Step {step_counter:03d} | J(dBA): {J:.4f}")
         step_counter += 1
         return J
 
@@ -46,11 +46,14 @@ def objective(y_vars):
         print(f"Step {step_counter:03d} Failed: {e}")
         return 1e6
 
-bounds = [(2.0, 12.0) for _ in params.y_init]
-res = minimize(
+# 必要に応じた最適化の実行設定
+bounds = [(1.0, 5.0) for _ in range(4)]  # 例として微調整用変数の境界
+res = differential_evolution(
     objective,
-    x0=params.y_init,
-    method="COBYLA",
     bounds=bounds,
-    options={"maxiter": 50}
+    strategy='best1bin',
+    maxiter=30,
+    popsize=10,
+    seed=42,
+    disp=True
 )
