@@ -1,21 +1,15 @@
-from scipy.optimize import minimize, differential_evolution
-
-import lib
-import params
-import os
-import numpy as np
-
-step_counter = 0
-
 def objective(y_vars):
     global step_counter
 
-    control_points = list(zip(
-        [-x for x in params.x_coords[::-1]] + params.x_coords,
-        [*[y for y in y_vars[::-1]], *y_vars]
-    ))
+    # 右側（x = 0.0 〜 12.0 の動く点 ＋ 固定点 (15.2, 2.0)）
+    right_points = list(zip(params.x_coords, y_vars)) + [params.fixed_end_point]
 
-    # ステップごとの出力ファイル名 (例: ./optimization_steps/step_000.xdmf)
+    # 左側（x = 0.0 を除いて x の符号を反転し、逆順にする）
+    left_points = [(-x, y) for x, y in reversed(right_points) if x != 0.0]
+
+    # 全体の制御点列: (-15.2, 2.0), (-12, y4), ..., (0, y0), ..., (12, y4), (15.2, 2.0)
+    control_points = left_points + right_points
+
     filename = os.path.join(params.output_dir, f"step_{step_counter:03d}.xdmf")
 
     try:
@@ -34,7 +28,7 @@ def objective(y_vars):
             freq=params.test_freqs[0],
             source_pos=params.source_pos,
             amplitude_db=params.test_amplitude,
-            output_filename=filename,  # 連番出力
+            output_filename=filename,
             step=step_counter
         )
 
@@ -46,15 +40,16 @@ def objective(y_vars):
         print(f"Step {step_counter:03d} Failed: {e}")
         return 1e6
 
+# bounds は params.y_init の長さ（5個）だけ作る
 bounds = [(2.0, 12.0) for _ in params.y_init]
 res = differential_evolution(
     objective,
     bounds=bounds,
     strategy='best1bin',
-    maxiter=50,          # 世代数（1世代あたりの評価数は popsize * 変数個数）
-    popsize=15,          # 1世代あたりの個体数倍率
-    mutation=(0.5, 1.0), # 突然変異率（奇抜な探索を促すパラメータ）
+    maxiter=50,
+    popsize=15,
+    mutation=(0.5, 1.0),
     recombination=0.7,
-    seed=42,             # 再現性が必要な場合は指定
-    disp=True            # 進捗を表示
+    seed=42,
+    disp=True
 )
