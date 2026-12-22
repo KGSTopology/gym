@@ -11,8 +11,8 @@ def objective_manual(control_points, name):
         # 1. メッシュ生成
         domain, cell_tags, facet_tags = lib.rho_fields_from_controls(
             control_points=control_points,
-            lc_domain=2.0,
-            lc_wall=0.5,
+            freq=params.test_freqs[0],
+            source_pos=params.source_pos,
         )
 
         # 2. ヘルムホルツ解析 ＆ XDMFファイル出力
@@ -21,7 +21,7 @@ def objective_manual(control_points, name):
             facet_tags=facet_tags,
             cell_tags=cell_tags,
             freq=params.test_freqs[0],
-            source_pos=(0.0, 1.0),
+            source_pos=params.source_pos,
             amplitude_db=params.test_amplitude,
             output_filename=filename,  # 連番出力
         )
